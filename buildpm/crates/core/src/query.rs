@@ -106,7 +106,8 @@ pub fn next_actions(p: &Project) -> Vec<Action> {
             if matches!(q.status, QuoteStatus::Received | QuoteStatus::Shortlisted) && q.lines.is_empty() && q.lump_sum_cents > 0 {
                 a.push(act(2, "itemize", format!("{}'s quote for '{}' is a lump sum: request itemization", p.party_name(&q.party_id), pkg.title), Some(&q.party_id), Some(&pkg.id), Some(json!({"tool":"draft","args":{"kind":"request_itemization","quote":q.id}}))));
             }
-            if let Some(v) = q.valid_until {
+            let awarded = p.quotes.iter().any(|x| x.package_id == pkg.id && x.status == QuoteStatus::Accepted);
+            if let Some(v) = q.valid_until.filter(|_| !awarded) {
                 if matches!(q.status, QuoteStatus::Received | QuoteStatus::Shortlisted | QuoteStatus::Countered) && v <= today.add_days(5) {
                     a.push(act(if v < today { 2 } else { 1 }, "quote_expiry", format!("{}'s quote for '{}' {} {v}", p.party_name(&q.party_id), pkg.title, if v < today { "expired on" } else { "expires" }), Some(&q.party_id), Some(&pkg.id), None));
                 }
@@ -120,7 +121,7 @@ pub fn next_actions(p: &Project) -> Vec<Action> {
             let t0 = p.task(&r.task_id).unwrap();
             if t0.order {
                 let days = r.start.0 - today.0;
-                if days <= 10 {
+                if days <= 10 && r.waiting_on.is_empty() {
                     a.push(act(if days <= 3 { 1 } else { 2 }, "order", format!("Place order by {}{}: {} ({} working days delivery; needed on site by {})", r.start, if days < 0 { " (OVERDUE: will slip the schedule)" } else { "" }, if r.lead_item.is_empty() { r.name.clone() } else { r.lead_item.clone() }, t0.duration_days, r.end.add_workdays(1)), r.party_id.as_deref(), None, None));
                 }
             } else if let Some(ob) = r.order_by {
@@ -131,9 +132,15 @@ pub fn next_actions(p: &Project) -> Vec<Action> {
             }
             let days = r.start.0 - today.0;
             let t = p.task(&r.task_id).unwrap();
-            let pkg_has_action = t.package_id.as_ref().map_or(false, |k| a.iter().any(|x| x.package.as_deref() == Some(k.as_str()) && x.kind != "hire") || a.iter().any(|x| x.kind == "hire" && x.package.as_ref() == Some(k)));
-            if t.party_id.is_none() && t.package_id.is_some() && days <= 21 && !pkg_has_action && !matches!(t.trade.as_str(), "owner" | "inspector" | "supplier") {
-                a.push(act(if days <= 7 { 1 } else { 2 }, "hire", format!("No contractor assigned to '{}' which starts {} ({} days): get a quote accepted", r.name, r.start, days), None, t.package_id.as_deref(), None));
+            let pkg_has_action = t.package_id.as_ref().map_or(false, |k| a.iter().any(|x| x.package.as_deref() == Some(k.as_str()) && !matches!(x.kind.as_str(), "hire" | "quote_expiry")) || a.iter().any(|x| x.kind == "hire" && x.package.as_ref() == Some(k)));
+            if t.party_id.is_none() && t.package_id.is_some() && (days <= 45 || r.order_by.map_or(false, |ob| ob.0 - today.0 <= 30)) && !pkg_has_action && !matches!(t.trade.as_str(), "owner" | "inspector" | "supplier") {
+                let pk = t.package_id.clone().unwrap();
+                let best = quotes::compare(p, &pk).and_then(|c| c.rows.iter().filter(|q| !q.expired && matches!(q.status, QuoteStatus::Received | QuoteStatus::Shortlisted | QuoteStatus::Countered)).min_by_key(|q| q.rank).map(|q| (q.quote_id.clone(), q.party_name.clone(), q.leveled_cents)));
+                let pr = if days <= 7 { 1 } else { 2 };
+                match best {
+                    Some((qid, who, cents)) => a.push(act(pr, "hire", format!("Award '{}' (starts {}, {} days): best live quote is {} from {} ({} leveled). Run compare_quotes, then accept_quote", r.name, r.start, days, qid, who, crate::util::money(cents)), None, Some(&pk), Some(json!({"tool":"compare_quotes","args":{"package":pk}})))),
+                    None => a.push(act(pr, "hire", format!("No contractor assigned to '{}' which starts {} ({} days) and no live quote (all expired or none): ask the parties for refreshed quotes", r.name, r.start, days), None, Some(&pk), None)),
+                }
             }
             if r.inspection && days <= 7 && days >= 0 && r.waiting_on.is_empty() {
                 a.push(act(2, "inspection", format!("Schedule inspection '{}' for {}", r.name, r.start), None, None, None));
