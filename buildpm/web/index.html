@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build PM</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%232b6cb0'/><path d='M6 24V12l10-6 10 6v12z' fill='none' stroke='white' stroke-width='2.5'/></svg>">
+</head>
+<body>
+<div id="app">
+  <nav id="nav">
+    <div class="brand"><span class="logo">▦</span> Build PM</div>
+    <div id="project-switch"></div>
+    <div id="nav-items"></div>
+    <div class="nav-foot">
+      <div id="sync-state" class="muted small"></div>
+      <div class="row"><button data-act="undo" id="btn-undo" title="Undo (Ctrl+Z)">↶</button><button data-act="redo" title="Redo">↷</button></div>
+    </div>
+  </nav>
+  <main id="main"><div class="loading">Loading engine…</div></main>
+  <aside id="drawer"></aside>
+</div>
+<div id="modal"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
