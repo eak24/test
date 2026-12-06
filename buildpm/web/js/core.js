@@ -124,12 +124,23 @@ async function persist(force) {
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
       const base = force ? '' : `?base_rev=${S.serverRev}`;
-      const r = await fetch(`/api/projects/${S.projectId}${base}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: S.engine.project_json() });
-      if (r.ok) { S.serverRev = S.project.rev; S.pending = []; S.lastError = ''; notify('saved'); return; }
+      const sentPending = S.pending.length;
+      const sentBody = S.engine.project_json();
+      const r = await fetch(`/api/projects/${S.projectId}${base}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: sentBody });
+      if (r.ok) {
+        const ack = await r.json();
+        S.serverRev = ack.rev;
+        S.pending = S.pending.slice(sentPending);
+        S.lastError = '';
+        notify('saved');
+        // edits made while the save was in flight still need to go out
+        if (S.engine.project_json() !== sentBody) schedulePersist(false);
+        return;
+      }
       if (r.status === 409) {
         // someone else (an agent) changed it: take theirs and replay our unsynced calls on top
-        const pending = S.pending.slice();
         const sj = await (await fetch('/api/projects/' + S.projectId, { cache: 'no-store' })).text();
+        const pending = S.pending.slice();
         S.engine = Engine.from_json(sj);
         refresh();
         S.serverRev = S.project.rev;
@@ -157,7 +168,9 @@ async function poll() {
     const m = (await r.json()).find((p) => p.id === S.projectId);
     if (m && m.rev !== S.serverRev) {
       const pr = await fetch('/api/projects/' + S.projectId, { cache: 'no-store' });
-      S.engine = Engine.from_json(await pr.text());
+      const txt = await pr.text();
+      if (S.saving || S.pending.length) return; // the user edited while we were fetching
+      S.engine = Engine.from_json(txt);
       refresh();
       S.serverRev = S.project.rev;
       notify('remote');

@@ -120,7 +120,7 @@ export function elementDrawer(id) {
      <label class="f" style="grid-column:1/-1">Note<input name="note" placeholder="e.g. shifted to clear stud, measured with tape"></label><button class="small primary">Record as-built</button></form>
    <h3>Issues</h3>${d.issues.map((i) => `<div class="small">${chip(i.severity, i.severity === 'high' || i.severity === 'critical' ? 'bad' : 'warn')} ${esc(i.title)} ${chip(label(i.status))}</div>`).join('') || '<div class="muted small">None</div>'}
    <form data-submit="el-issue" data-id="${id}" class="row" style="margin-top:6px"><input name="title" placeholder="Report an issue…" class="grow" required><select name="severity">${opt(['low', 'medium', 'high', 'critical'], 'medium')}</select><button class="small">Add</button></form>
-   <h3>Photos</h3><div class="row">${d.attachments.map((a) => `<a href="${blobUrl(a.key)}" target="_blank"><img src="${blobUrl(a.key)}" style="width:80px;height:60px;object-fit:cover;border-radius:6px"></a>`).join('')}</div>
+   <h3>Photos</h3><div class="row">${d.attachments.map((a) => `<a href="${esc(blobUrl(a.key))}" target="_blank"><img src="${esc(blobUrl(a.key))}" style="width:80px;height:60px;object-fit:cover;border-radius:6px"></a>`).join('')}</div>
    <input type="file" accept="image/*" capture="environment" data-change="el-photo" data-id="${id}" style="margin-top:6px">
    <div class="row" style="margin-top:12px"><button class="small danger" data-act="rm-el" data-id="${id}">Delete element</button></div></div>`);
 }

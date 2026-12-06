@@ -91,5 +91,11 @@ impl Storage for MemoryStorage {
 
 /// A key that is safe to use as a file name / object key segment.
 pub fn safe_key(k: &str) -> bool {
-    !k.is_empty() && k.len() < 200 && !k.contains("..") && !k.starts_with('/') && k.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+    !k.is_empty() && k.len() < 200 && !k.contains("..") && k.split('/').all(|seg| !seg.is_empty() && seg != ".") && !k.starts_with('/') && k.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+}
+
+/// A project id: lowercase-ish slug, never `.`/`..`, no separators.
+pub fn safe_id(k: &str) -> bool {
+    let b = k.as_bytes();
+    !b.is_empty() && b.len() <= 64 && b[0].is_ascii_alphanumeric() && b.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
 }

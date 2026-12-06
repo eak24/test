@@ -642,6 +642,7 @@ pub fn apply_one(p: &mut Project, op: &Op, ctx: &Ctx) -> R<OpResult> {
         Op::AcceptQuote { quote } => {
             let qid = quote_id(p, quote)?;
             let q = p.quote(&qid).unwrap().clone();
+            if matches!(q.status, QuoteStatus::Superseded | QuoteStatus::Rejected | QuoteStatus::Expired) { return Err(format!("{qid} is {:?}: it cannot be accepted. Ask the party for a current quote", q.status)); }
             let pkg_title = p.package(&q.package_id).map(|x| x.title.clone()).unwrap_or_default();
             let total = q.total();
             for o in p.quotes.iter_mut().filter(|o| o.package_id == q.package_id && o.id != q.id && !matches!(o.status, QuoteStatus::Superseded | QuoteStatus::Rejected)) {
@@ -707,6 +708,7 @@ pub fn apply_one(p: &mut Project, op: &Op, ctx: &Ctx) -> R<OpResult> {
         }
         Op::AddTask { name, trade, package, party, duration_days, lead_days, lead_item, after, inspection, plan_refs, not_before, notes } => {
             if name.trim().is_empty() { return Err("task needs a name".into()); }
+            if duration_days.map_or(false, |d| d > 3650) || *lead_days > 3650 { return Err("duration_days and lead_days are capped at 3650".into()); }
             let pkg = match package { Some(k) => Some(package_id(p, k)?), None => None };
             let pty = match party { Some(k) => Some(party_id(p, k)?), None => None };
             let mut deps = vec![];
@@ -946,6 +948,7 @@ pub fn apply_one(p: &mut Project, op: &Op, ctx: &Ctx) -> R<OpResult> {
             ok(format!("{} paid{note}", pay.label), Some(pay.id.clone()), json!({}))
         }
         Op::AddAttachment { name, key, mime, element, party, note } => {
+            if !crate::storage::safe_key(key) { return Err("attachment key must be letters, digits, - _ . / (no '..')".into()); }
             if let Some(e) = element { check_element(p, e)?; }
             let pid = match party { Some(k) => Some(party_id(p, k)?), None => None };
             let id = p.next_id("A");
@@ -980,12 +983,12 @@ pub fn apply_one(p: &mut Project, op: &Op, ctx: &Ctx) -> R<OpResult> {
         Op::Remove { collection, id } => {
             match collection.as_str() {
                 "parties" => {
-                    if p.quotes.iter().any(|q| q.party_id == *id) || p.tasks.iter().any(|t| t.party_id.as_deref() == Some(id.as_str())) {
+                    if p.quotes.iter().any(|q| q.party_id.eq_ignore_ascii_case(id)) || p.tasks.iter().any(|t| t.party_id.as_deref().map_or(false, |x| x.eq_ignore_ascii_case(id))) {
                         return Err("party has quotes or assigned tasks: archive it instead (update parties/<id> set {\"archived\": true})".into());
                     }
                     remove_coll!(p.parties, id, "party");
-                    p.interactions.retain(|i| i.party_id != *id);
-                    p.understandings.retain(|u| u.party_id != *id);
+                    p.interactions.retain(|i| !i.party_id.eq_ignore_ascii_case(id));
+                    p.understandings.retain(|u| !u.party_id.eq_ignore_ascii_case(id));
                 }
                 "tasks" => {
                     remove_coll!(p.tasks, id, "task");
@@ -1010,9 +1013,9 @@ pub fn apply_one(p: &mut Project, op: &Op, ctx: &Ctx) -> R<OpResult> {
                 "fixtures" => remove_coll!(p.plan.fixtures, id, "fixture"),
                 "runs" => remove_coll!(p.plan.runs, id, "run"),
                 "packages" => {
-                    if p.quotes.iter().any(|q| q.package_id == *id) { return Err("package has quotes; remove or reassign them first".into()); }
+                    if p.quotes.iter().any(|q| q.package_id.eq_ignore_ascii_case(id)) { return Err("package has quotes; remove or reassign them first".into()); }
                     remove_coll!(p.packages, id, "package");
-                    p.understandings.retain(|u| u.package_id != *id);
+                    p.understandings.retain(|u| !u.package_id.eq_ignore_ascii_case(id));
                 }
                 other => return Err(format!("cannot remove from '{other}'")),
             }

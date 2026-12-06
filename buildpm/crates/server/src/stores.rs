@@ -1,6 +1,6 @@
 //! Storage implementations behind `bpm_core::storage::Storage`: filesystem (default) and S3 (feature `s3`).
 use bpm_core::model::Project;
-use bpm_core::storage::{meta_of, safe_key, ProjectMeta, Storage, StoreError};
+use bpm_core::storage::{meta_of, safe_id, safe_key, ProjectMeta, Storage, StoreError};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -15,7 +15,7 @@ impl FsStorage {
         FsStorage { root }
     }
     fn dir(&self, id: &str) -> Result<PathBuf, StoreError> {
-        if !safe_key(id) || id.contains('/') {
+        if !safe_id(id) {
             return Err(StoreError::Io(format!("invalid project id '{id}'")));
         }
         Ok(self.root.join(id))

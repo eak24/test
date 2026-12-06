@@ -20,3 +20,7 @@
 - Replace invented layout with real dimensions; PDF/image underlay for the plan.
 - Verify S3 against a real bucket; add auth.
 - Playwright regression script in repo; mobile layout.
+
+## Review round 1 (independent Claude subagent; Codex had no quota)
+Fixed: project-id path traversal (`DELETE /api/projects/%2E` wiped all data), permissive CORS and 0.0.0.0 bind (now 127.0.0.1, `--bind` to expose), blob stored XSS (non-image blobs served as octet-stream, nosniff, CSP), revision regression on undo/redo, browser edits lost during an in-flight save/poll, case-insensitive remove guards, accepting dead quotes, attachment key validation, task duration cap, an unescaped attachment URL.
+Not fixed (next): re-award does not unwind the previous winner's payments/tasks; S3 create/412/pagination gaps; blob temp-file name collisions; CLI vs server write race; rebase replay can rebind generated ids; no auth token yet.

@@ -16,7 +16,6 @@ use bpm_core::util::Date;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
-use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
 
 struct App {
@@ -84,6 +83,9 @@ async fn put_project(State(a): State<Arc<App>>, Path(id): Path<String>, Query(q)
     if p.id != id { return Err((StatusCode::BAD_REQUEST, "project id in body does not match URL".into())); }
     let base = q.get("base_rev").and_then(|v| v.parse().ok());
     let _g = a.lock.lock().await;
+    let mut p = p;
+    // never let a revision move backwards or be reused (undo/redo restores old revs)
+    if let Ok(cur) = a.store.load(&id) { if p.rev <= cur.rev { p.rev = cur.rev + 1; } }
     a.store.save(&p, base).map_err(serr)?;
     Ok(Json(json!({"ok": true, "rev": p.rev})))
 }
@@ -137,7 +139,9 @@ async fn put_blob(State(a): State<Arc<App>>, headers: HeaderMap, Path((id, key))
 
 async fn get_blob(State(a): State<Arc<App>>, Path((id, key)): Path<(String, String)>) -> Res<Response> {
     let (b, mime) = a.store.get_blob(&id, &key).map_err(serr)?;
-    Ok(([(header::CONTENT_TYPE, mime)], b).into_response())
+    let inline = mime.starts_with("image/") && !mime.contains("svg") || mime == "application/pdf";
+    let mime = if inline { mime } else { "application/octet-stream".to_string() };
+    Ok(([(header::CONTENT_TYPE, mime), (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()), (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".to_string())], b).into_response())
 }
 
 /// Minimal MCP (Model Context Protocol) over HTTP JSON-RPC. `?project=<id>` selects the project.
@@ -252,9 +256,8 @@ async fn main() {
                 .route("/mcp", post(mcp))
                 .fallback_service(ServeDir::new(&web).append_index_html_on_directories(true))
                 .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
-                .layer(CorsLayer::permissive())
                 .with_state(app);
-            let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.expect("bind");
+            let listener = tokio::net::TcpListener::bind((arg(&args, "--bind").unwrap_or_else(|| "127.0.0.1".into()).as_str(), port)).await.expect("bind");
             eprintln!("bpm listening on http://localhost:{port}  (web: {web}/)");
             axum::serve(listener, router).await.unwrap();
         }
