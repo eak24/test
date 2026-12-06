@@ -265,7 +265,7 @@ pub fn budget(p: &Project) -> Budget {
         let committed = accepted.map(|q| q.total()).unwrap_or(0);
         let paid: Cents = p.payments.iter().filter(|x| x.package_id.as_deref() == Some(pkg.id.as_str()) && x.paid.is_some()).map(|x| x.amount_cents).sum();
         committed_total += committed;
-        forecast += if committed > 0 { committed } else if best > 0 { best } else { (lo + hi) / 2 };
+        forecast += if committed > 0 { committed } else if best > 0 { best } else if lo > 0 { (lo + hi) / 2 } else { hi / 3 };
         lines.push(BudgetLine {
             package_id: pkg.id.clone(),
             title: pkg.title.clone(),

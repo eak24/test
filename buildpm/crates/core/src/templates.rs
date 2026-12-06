@@ -252,8 +252,9 @@ pub fn apply(p: &mut Project, name: &str, with_packages: bool) -> Result<OpResul
             trade: r.2.to_string(),
             package_id: pkg_ids.get(r.7).cloned(),
             party_id: None,
-            duration_days: r.4,
-            lead_days: today_wd(r.5),
+            duration_days: if r.1.starts_with("Order") { today_wd(r.5).max(1) } else { r.4 },
+            lead_days: if r.1.starts_with("Order") { 0 } else { today_wd(r.5) },
+            order: r.1.starts_with("Order"),
             lead_item: r.10.to_string(),
             deps,
             status: TaskStatus::NotStarted,
@@ -350,6 +351,7 @@ pub fn new_project(id: &str, name: &str, template: &str, today: Date) -> Result<
         "" | "empty" => {}
         "basement" | "basement-700" => {
             p.budget_cents = 8_000_000;
+            p.start_date = today.next_workday_on_or_after();
             let mut ops: Vec<Op> = vec![Op::SetProject { name: None, address: None, owner: None, description: Some("700 sq ft basement finish: bedroom/office with egress, laundry, full bath, rec room, mechanical.".into()), start_date: None, target_end: None, today: None, budget: Some(80_000.0), contingency_pct: Some(10.0) }];
             ops.extend(basement_plan_ops());
             ops.push(Op::ApplyTemplate { template: "basement".into(), with_packages: true });

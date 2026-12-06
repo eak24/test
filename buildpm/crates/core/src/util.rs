@@ -127,6 +127,11 @@ pub fn money(c: Cents) -> String {
     if neg { format!("-{body}") } else { body }
 }
 
+/// Money rounded to whole dollars, for aggregates (forecasts, totals).
+pub fn money_round(c: Cents) -> String {
+    money(((c as f64) / 100.0).round() as Cents * 100)
+}
+
 pub fn dollars(d: f64) -> Cents {
     (d * 100.0).round() as Cents
 }

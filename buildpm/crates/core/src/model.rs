@@ -413,6 +413,9 @@ pub struct Task {
     /// This task is an inspection / approval gate (nothing downstream may start until Done).
     #[serde(default)]
     pub inspection: bool,
+    /// Procurement: the task's duration is delivery time after the order is placed on its start date.
+    #[serde(default)]
+    pub order: bool,
     #[serde(default)]
     pub plan_refs: Vec<String>,
     #[serde(default)]

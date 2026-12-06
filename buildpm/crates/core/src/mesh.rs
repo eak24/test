@@ -384,6 +384,10 @@ fn wall_color(w: &Wall, by: &str) -> String {
         WallKind::Plumbing => "#d4b88a",
         WallKind::Partition => "#e2d4b6",
     };
+    // Existing foundation stays stone-grey unless something is wrong with it.
+    if w.kind == WallKind::Foundation && w.meta.status != ElStatus::Issue && by != "trade" {
+        return base.into();
+    }
     overlay_color(&w.meta, by, base)
 }
 

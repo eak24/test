@@ -714,7 +714,7 @@ pub fn apply_one(p: &mut Project, op: &Op, ctx: &Ctx) -> R<OpResult> {
             for r in plan_refs { check_element(p, r)?; }
             let id = p.next_id("T");
             let trade_v = if trade.is_empty() { pkg.as_ref().and_then(|k| p.package(k)).map(|x| x.trade.clone()).unwrap_or_default() } else { trade.clone() };
-            p.tasks.push(Task { id: id.clone(), name: name.clone(), trade: trade_v, package_id: pkg, party_id: pty, duration_days: duration_days.unwrap_or(if *inspection { 1 } else { 1 }), lead_days: *lead_days, lead_item: lead_item.clone(), deps, status: TaskStatus::NotStarted, percent: 0, actual_start: None, actual_end: None, not_before: *not_before, inspection: *inspection, plan_refs: plan_refs.clone(), notes: notes.clone() });
+            p.tasks.push(Task { id: id.clone(), name: name.clone(), trade: trade_v, package_id: pkg, party_id: pty, duration_days: duration_days.unwrap_or(if *inspection { 1 } else { 1 }), lead_days: *lead_days, lead_item: lead_item.clone(), deps, status: TaskStatus::NotStarted, percent: 0, actual_start: None, actual_end: None, not_before: *not_before, inspection: *inspection, order: false, plan_refs: plan_refs.clone(), notes: notes.clone() });
             if let Err(e) = crate::schedule::compute(p) { p.tasks.pop(); return Err(e); }
             ok(format!("Added task {id}: {name}"), Some(id.clone()), json!({"id": id}))
         }

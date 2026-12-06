@@ -9,7 +9,7 @@ use crate::quotes;
 use crate::schedule;
 use crate::scope;
 use crate::templates;
-use crate::util::{money, norm, Date};
+use crate::util::{money, money_round, norm, Date};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -117,15 +117,22 @@ pub fn next_actions(p: &Project) -> Vec<Action> {
     if let Some(s) = &sched {
         for r in &s.rows {
             if r.status != TaskStatus::NotStarted { continue; }
-            if let Some(ob) = r.order_by {
+            let t0 = p.task(&r.task_id).unwrap();
+            if t0.order {
+                let days = r.start.0 - today.0;
+                if days <= 10 {
+                    a.push(act(if days <= 3 { 1 } else { 2 }, "order", format!("Place order by {}{}: {} ({} working days delivery; needed on site by {})", r.start, if days < 0 { " (OVERDUE: will slip the schedule)" } else { "" }, if r.lead_item.is_empty() { r.name.clone() } else { r.lead_item.clone() }, t0.duration_days, r.end.add_workdays(1)), r.party_id.as_deref(), None, None));
+                }
+            } else if let Some(ob) = r.order_by {
                 let days = ob.0 - today.0;
                 if days <= 10 {
-                    a.push(act(if days <= 3 { 1 } else { 2 }, "order", format!("Order by {ob}{}: {} for '{}' (starts {})", if days < 0 { " (OVERDUE, will slip start)" } else { "" }, if r.lead_item.is_empty() { "materials" } else { &r.lead_item }, r.name, r.start), r.party_id.as_deref(), None, None));
+                    a.push(act(if days <= 3 { 1 } else { 2 }, "book", format!("Book '{}' by {ob}: needs lead time before its {} start{}", r.name, r.start, if r.lead_item.is_empty() { String::new() } else { format!(" ({})", r.lead_item) }), r.party_id.as_deref(), None, None));
                 }
             }
             let days = r.start.0 - today.0;
             let t = p.task(&r.task_id).unwrap();
-            if t.party_id.is_none() && t.package_id.is_some() && days <= 21 && !matches!(t.trade.as_str(), "owner" | "inspector" | "supplier") {
+            let pkg_has_action = t.package_id.as_ref().map_or(false, |k| a.iter().any(|x| x.package.as_deref() == Some(k.as_str()) && x.kind != "hire") || a.iter().any(|x| x.kind == "hire" && x.package.as_ref() == Some(k)));
+            if t.party_id.is_none() && t.package_id.is_some() && days <= 21 && !pkg_has_action && !matches!(t.trade.as_str(), "owner" | "inspector" | "supplier") {
                 a.push(act(if days <= 7 { 1 } else { 2 }, "hire", format!("No contractor assigned to '{}' which starts {} ({} days): get a quote accepted", r.name, r.start, days), None, t.package_id.as_deref(), None));
             }
             if r.inspection && days <= 7 && days >= 0 && r.waiting_on.is_empty() {
@@ -171,7 +178,7 @@ pub fn brief(p: &Project) -> Value {
     let done = p.tasks.iter().filter(|t| t.status == TaskStatus::Done).count();
     let inprog: Vec<String> = p.tasks.iter().filter(|t| t.status == TaskStatus::InProgress).map(|t| format!("{} ({}%)", t.name, t.percent)).collect();
     let pipeline: Vec<Value> = [PartyStatus::Prospect, PartyStatus::Contacted, PartyStatus::SiteVisit, PartyStatus::Quoted, PartyStatus::Negotiating, PartyStatus::Hired, PartyStatus::Complete, PartyStatus::Declined]
-        .iter().map(|s| json!({"status": format!("{:?}", s).to_lowercase(), "count": p.parties.iter().filter(|x| x.status == *s && !x.archived).count()})).collect();
+        .iter().map(|s| json!({"status": serde_json::to_value(s).unwrap_or(Value::Null), "count": p.parties.iter().filter(|x| x.status == *s && !x.archived).count()})).collect();
     let open_risks: Vec<Value> = { let mut r: Vec<&Risk> = p.risks.iter().filter(|r| r.open).collect(); r.sort_by_key(|r| std::cmp::Reverse(r.score())); r.into_iter().take(5).map(|r| json!({"id": r.id, "title": r.title, "score": r.score(), "mitigation": r.mitigation})).collect() };
     let findings = p.plan.validate();
     let (end, cp) = match &sched { Ok(s) => (Some(s.end.to_string()), s.critical_path.clone()), Err(_) => (None, vec![]) };
@@ -179,7 +186,7 @@ pub fn brief(p: &Project) -> Value {
         "project": {"id": p.id, "name": p.name, "address": p.address, "today": p.today, "rev": p.rev, "owner": p.owner},
         "progress": {"tasks_done": done, "tasks_total": total, "percent": if total == 0 { 0 } else { done * 100 / total }, "in_progress": inprog},
         "schedule": {"projected_finish": end, "target_end": p.target_end, "critical_path": cp, "error": sched.as_ref().err().cloned(), "conflicts": sched.as_ref().map(|s| s.conflicts.clone()).unwrap_or_default()},
-        "budget": {"budget": money(bud.budget_cents), "forecast": money(bud.forecast_cents), "committed": money(bud.committed_cents), "paid": money(bud.paid_cents), "remaining": money(bud.remaining_cents), "pending_changes": money(bud.pending_changes_cents)},
+        "budget": {"budget": money_round(bud.budget_cents), "forecast": money_round(bud.forecast_cents), "committed": money_round(bud.committed_cents), "paid": money_round(bud.paid_cents), "remaining": money_round(bud.remaining_cents), "pending_changes": money_round(bud.pending_changes_cents)},
         "pipeline": pipeline,
         "counts": {"parties": p.parties.len(), "packages": p.packages.len(), "quotes": p.quotes.len(), "open_issues": p.issues.iter().filter(|i| matches!(i.status, IssueStatus::Open | IssueStatus::InProgress)).count(), "open_rfis": p.rfis.iter().filter(|r| r.status == RfiStatus::Open).count()},
         "plan": {"floor_sqft": (p.plan.floor_area_sqft() * 10.0).round() / 10.0, "errors": findings.iter().filter(|f| f.severity == "error").count(), "warnings": findings.iter().filter(|f| f.severity == "warn").count()},

@@ -745,7 +745,8 @@ pub fn render_svg(plan: &Plan, o: &SvgOpts) -> String {
     let ty = |y: f64| (y - mn[1]) * s + pad;
     let mut out = String::new();
     out.push_str(&format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0} {h:.0}" width="{w:.0}" height="{h:.0}" font-family="system-ui,sans-serif" class="bpm-plan">"##
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0} {h:.0}" width="{w:.0}" height="{h:.0}" font-family="system-ui,sans-serif" class="bpm-plan" data-mnx="{mnx:.3}" data-mny="{mny:.3}" data-s="{s:.6}" data-pad="{pad:.0}" data-w="{w:.0}" data-h="{h:.0}">"##,
+        mnx = mn[0], mny = mn[1]
     ));
     out.push_str(r##"<style>.hl{stroke:#e8590c;stroke-width:3;stroke-dasharray:5 3}.sel{stroke:#e8590c;stroke-width:3}text{pointer-events:none}</style>"##);
     // grid
@@ -776,7 +777,7 @@ pub fn render_svg(plan: &Plan, o: &SvgOpts) -> String {
         let pts: Vec<String> = rect.iter().map(|p| format!("{:.1},{:.1}", tx(p[0]), ty(p[1]))).collect();
         let fill = match w.kind {
             WallKind::Foundation => {
-                if o.color_by == "plain" { "#4a5568".to_string() } else { element_color(&w.meta, &o.color_by).to_string() }
+                if w.meta.status == ElStatus::Issue { status_color(ElStatus::Issue).to_string() } else { "#6b7280".to_string() }
             }
             _ => element_color(&w.meta, &o.color_by).to_string(),
         };
